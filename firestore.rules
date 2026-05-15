@@ -1,0 +1,84 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.email == 'ydei@palm.edu.gh';
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Feedback ---
+    match /feedback/{feedbackId} {
+      function isValidFeedback(data) {
+        return data.content is string && data.content.size() > 0 && data.content.size() <= 10000
+          && data.authorId == request.auth.uid
+          && data.status in ['pending', 'responded']
+          && data.createdAt == request.time
+          && data.updatedAt == request.time;
+      }
+
+      allow get: if isSignedIn() && (existing().authorId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.authorId == request.auth.uid);
+      
+      allow create: if isSignedIn() 
+        && isValidId(feedbackId)
+        && isValidFeedback(incoming())
+        && incoming().status == 'pending';
+
+      allow update: if isSignedIn() 
+        && isValidFeedback(incoming())
+        && (
+          // Admin responding: Status change only
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) 
+                     && incoming().status == 'responded'
+                     && incoming().authorId == existing().authorId)
+          ||
+          // User updating their own (maybe fixing a typo before response)
+          (existing().authorId == request.auth.uid && existing().status == 'pending' 
+             && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'updatedAt']))
+        );
+      
+      // Responses sub-collection
+      match /responses/{responseId} {
+        function isValidResponse(data) {
+          return data.content is string && data.content.size() > 0 && data.content.size() <= 10000
+            && data.adminId == request.auth.uid
+            && data.adminEmail == request.auth.token.email
+            && data.createdAt == request.time;
+        }
+
+        // Relational Sync: Only accessible if you have access to the parent feedback
+        allow read: if isSignedIn() && (get(/databases/$(database)/documents/feedback/$(feedbackId)).data.authorId == request.auth.uid || isAdmin());
+        
+        allow create: if isAdmin() 
+          && isValidId(responseId)
+          && isValidResponse(incoming())
+          && exists(/databases/$(database)/documents/feedback/$(feedbackId));
+      }
+    }
+  }
+}

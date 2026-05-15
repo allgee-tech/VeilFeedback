@@ -1,0 +1,67 @@
+{
+  "entities": {
+    "Feedback": {
+      "title": "Feedback",
+      "description": "Anonymous feedback submitted by a user.",
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string",
+          "description": "The feedback message content."
+        },
+        "authorId": {
+          "type": "string",
+          "description": "The anonymous UID of the user."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "responded"],
+          "description": "The current status of the feedback."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["content", "authorId", "status", "createdAt", "updatedAt"]
+    },
+    "Response": {
+      "title": "Response",
+      "description": "A private response from an admin to a specific feedback.",
+      "type": "object",
+      "properties": {
+        "content": {
+          "type": "string",
+          "description": "The response content."
+        },
+        "adminId": {
+          "type": "string",
+          "description": "The UID of the admin responder."
+        },
+        "adminEmail": {
+          "type": "string",
+          "description": "The email of the admin responder."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["content", "adminId", "adminEmail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/feedback": {
+      "schema": "Feedback",
+      "description": "Collection of all feedback submissions."
+    },
+    "/feedback/{feedbackId}/responses": {
+      "schema": "Response",
+      "description": "Confidential responses to a specific feedback."
+    }
+  }
+}
